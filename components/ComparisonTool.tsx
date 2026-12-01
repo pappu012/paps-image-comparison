@@ -8,6 +8,7 @@ import VisualCheck from "./VisualCheck";
 import { buildHtmlFolder, type HtmlFolderEntry } from "@/lib/htmlFolder";
 import { parseLanePresetConfig } from "@/lib/parseLanePresets";
 import { parseLaneZip, type ZipLaneCandidate } from "@/lib/parseLaneZip";
+import { saveLanes, loadLanes, clearPersistedLanes } from "@/lib/lanePersistence";
 import HowToUse from "./HowToUse";
 
 export type FileAsset = {
@@ -61,7 +62,7 @@ function RailIcon({
       className="flex flex-col items-center gap-1 shrink-0 w-full"
     >
       <span
-        className="icon-pill w-11 h-11"
+        className="icon-pill w-14 h-14"
         style={
           active
             ? { background: "var(--accent)", borderColor: "var(--accent)", color: "var(--accent-text)" }
@@ -73,8 +74,8 @@ function RailIcon({
         {children}
       </span>
       <span
-        className="text-[9px] font-medium leading-none"
-        style={{ color: active || highlight ? "var(--accent)" : "var(--text-muted)" }}
+        className="text-[12px] font-medium leading-none"
+        style={{ color: active || highlight ? "var(--accent)" : "var(--text)" }}
       >
         {label}
       </span>
@@ -84,7 +85,7 @@ function RailIcon({
 
 function IconHouse() {
   return (
-    <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <svg viewBox="0 0 20 20" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
       <path d="M3 9.5 10 3l7 6.5" />
       <path d="M5 8.5V17h10V8.5" />
     </svg>
@@ -93,7 +94,7 @@ function IconHouse() {
 
 function IconLayers() {
   return (
-    <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <svg viewBox="0 0 20 20" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
       <path d="M10 3 3 7l7 4 7-4-7-4Z" />
       <path d="M3 10.5 10 14.5 17 10.5" />
       <path d="M3 13.5 10 17.5 17 13.5" />
@@ -103,7 +104,7 @@ function IconLayers() {
 
 function IconList() {
   return (
-    <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <svg viewBox="0 0 20 20" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
       <path d="M8 5h9M8 10h9M8 15h9" />
       <path d="M3.5 5h.01M3.5 10h.01M3.5 15h.01" />
     </svg>
@@ -112,7 +113,7 @@ function IconList() {
 
 function IconGrid() {
   return (
-    <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <svg viewBox="0 0 20 20" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
       <rect x="3" y="3" width="6" height="6" rx="1.2" />
       <rect x="11" y="3" width="6" height="6" rx="1.2" />
       <rect x="3" y="11" width="6" height="6" rx="1.2" />
@@ -123,7 +124,7 @@ function IconGrid() {
 
 function IconSun() {
   return (
-    <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <svg viewBox="0 0 20 20" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
       <circle cx="10" cy="10" r="3.4" />
       <path d="M10 2.8v2M10 15.2v2M17.2 10h-2M4.8 10h-2M15.1 4.9l-1.4 1.4M6.3 13.7l-1.4 1.4M15.1 15.1l-1.4-1.4M6.3 6.3 4.9 4.9" />
     </svg>
@@ -132,7 +133,7 @@ function IconSun() {
 
 function IconMoon() {
   return (
-    <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <svg viewBox="0 0 20 20" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
       <path d="M16 12.3A6.8 6.8 0 0 1 7.7 4a6.8 6.8 0 1 0 8.3 8.3Z" />
     </svg>
   );
@@ -149,7 +150,7 @@ function IconLanesDefault() {
 
 function IconPlus() {
   return (
-    <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+    <svg viewBox="0 0 20 20" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
       <path d="M10 4v12M4 10h12" />
     </svg>
   );
@@ -184,7 +185,7 @@ function IconRefresh() {
 
 function IconInfo() {
   return (
-    <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <svg viewBox="0 0 20 20" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
       <circle cx="10" cy="10" r="7.2" />
       <path d="M10 9v5" />
       <circle cx="10" cy="6.5" r="0.15" fill="currentColor" stroke="currentColor" strokeWidth="1.8" />
@@ -194,7 +195,7 @@ function IconInfo() {
 
 function IconHelp() {
   return (
-    <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <svg viewBox="0 0 20 20" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
       <circle cx="10" cy="10" r="7.2" />
       <path d="M8 7.8a2 2 0 1 1 2.8 1.9c-.6.3-.9.7-.9 1.4v.4" />
       <circle cx="10" cy="14" r="0.15" fill="currentColor" stroke="currentColor" strokeWidth="1.8" />
@@ -330,16 +331,28 @@ export default function ComparisonTool() {
     setDateStr(new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }));
   }, []);
 
-  const hasAssets = lanes.some((l) => l.asset !== null);
-
+  // Restore lanes saved by a previous session (survives a page refresh /
+  // Cmd-R / Ctrl-R). Until this finishes, we must not persist the default
+  // state over what was saved.
+  const restoredRef = useRef(false);
   useEffect(() => {
-    if (!hasAssets) return;
-    const handler = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-    };
-    window.addEventListener("beforeunload", handler);
-    return () => window.removeEventListener("beforeunload", handler);
-  }, [hasAssets]);
+    let cancelled = false;
+    loadLanes().then((res) => {
+      if (!cancelled && res && res.lanes.length > 0) {
+        setLanes(res.lanes);
+        if (res.viewMode) setViewMode(res.viewMode as ViewMode);
+      }
+      restoredRef.current = true;
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  // Persist lanes whenever they change (debounced), once restore has run.
+  useEffect(() => {
+    if (!restoredRef.current) return;
+    const t = setTimeout(() => { void saveLanes(lanes, viewMode); }, 400);
+    return () => clearTimeout(t);
+  }, [lanes, viewMode]);
 
   // Safety net: without this, a drag that misses every lane's dropzone
   // (header, gaps, background) falls through to the browser's default
@@ -609,6 +622,7 @@ export default function ComparisonTool() {
     lanes.forEach((l) => {
       if (l.asset && l.asset.type !== "url") URL.revokeObjectURL(l.asset.url);
     });
+    void clearPersistedLanes();
     setLanes((prev) => prev.map((l) => ({ ...l, asset: null })));
   };
 
@@ -617,6 +631,7 @@ export default function ComparisonTool() {
     lanes.forEach((l) => {
       if (l.asset && l.asset.type !== "url") URL.revokeObjectURL(l.asset.url);
     });
+    void clearPersistedLanes();
     setLanes(
       DEFAULT_LABELS.map((label, i) => ({ id: String(i), label, asset: null }))
     );
@@ -639,7 +654,7 @@ export default function ComparisonTool() {
   return (
     <div className="h-screen w-full flex items-stretch justify-center p-[0.05rem] sm:p-[0.3em] gap-[0.2em] ">
       {/* Icon rail */}
-      <aside className="flex flex-col items-center justify-between py-4 rounded-[5px] glass-panel w-16 shrink-0">
+      <aside className="flex flex-col items-center justify-between py-4 rounded-[5px] glass-panel w-20 shrink-0">
         <div className="flex flex-col items-center gap-2.5 w-full px-1">
           <RailIcon dataTour="mode-split" active={viewMode === "side-by-side"} title="Side by side" label="Split" onClick={() => setViewMode("side-by-side")}>
             <IconHouse />
@@ -657,12 +672,12 @@ export default function ComparisonTool() {
             className="flex flex-col items-center gap-1 shrink-0 w-full"
           >
             <span
-              className="w-11 h-11 rounded-full flex items-center justify-center shrink-0 transition-transform hover:scale-105"
+              className="w-14 h-14 rounded-full flex items-center justify-center shrink-0 transition-transform hover:scale-105"
               style={{ background: "var(--accent)", color: "var(--accent-text)" }}
             >
               <IconPlus />
             </span>
-            <span className="text-[9px] font-medium leading-none" style={{ color: "var(--accent)" }}>
+            <span className="text-[12px] font-medium leading-none" style={{ color: "var(--accent)" }}>
               Add
             </span>
           </button>
@@ -1079,20 +1094,22 @@ export default function ComparisonTool() {
             <button
               onClick={refreshAllPanels}
               title="Refresh all panels"
-              className="icon-pill w-9 h-9"
-              style={{ color: "var(--text-muted)" }}
+              className="header-action-btn"
+              style={{ color: "var(--text-muted)", border: "1px solid var(--border-strong)" }}
             >
               <IconRefresh />
+              Refresh
             </button>
 
             {stickyGuides.length > 0 && (
               <button
                 onClick={clearGuides}
                 title="Clear all sticky guides"
-                className="icon-pill w-9 h-9"
-                style={{ color: "#e5877a" }}
+                className="header-action-btn"
+                style={{ color: "#e5877a", border: "1px solid color-mix(in srgb, #e5877a 45%, transparent)" }}
               >
                 <IconCrosshairOff />
+                Clear guides
               </button>
             )}
 
@@ -1100,20 +1117,22 @@ export default function ComparisonTool() {
               <button
                 onClick={clearAll}
                 title="Clear all assets"
-                className="icon-pill w-9 h-9"
-                style={{ color: "#e5877a" }}
+                className="header-action-btn"
+                style={{ color: "#e5877a", border: "1px solid color-mix(in srgb, #e5877a 45%, transparent)" }}
               >
                 <IconTrash />
+                Clear all
               </button>
             )}
 
             <button
               onClick={clearGrid}
               title={`Reset to default ${DEFAULT_LABELS.length} lanes and clear all assets`}
-              className="icon-pill w-9 h-9"
-              style={{ color: "#e5877a" }}
+              className="header-action-btn"
+              style={{ color: "#e5877a", border: "1px solid color-mix(in srgb, #e5877a 45%, transparent)" }}
             >
               <IconLanesDefault />
+              Reset
             </button>
           </div>
         </header>

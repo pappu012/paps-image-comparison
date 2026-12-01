@@ -167,6 +167,7 @@ export default function Lane({
   const [overlayDifference, setOverlayDifference] = useState(false);
   const [overlayStretch, setOverlayStretch] = useState(false);
   const [showOverlayPanel, setShowOverlayPanel] = useState(false);
+  const [showToolMenu, setShowToolMenu] = useState(false);
   const [overlayLoading, setOverlayLoading] = useState(false);
   const [overlayDragging, setOverlayDragging] = useState(false);
   const [overlayResizing, setOverlayResizing] = useState(false);
@@ -282,6 +283,8 @@ export default function Lane({
   useEffect(() => {
     if (!sizePanelSync) return;
     setShowViewportPanel(sizePanelSync.open);
+    // Keep only one floating tool panel open per lane.
+    if (sizePanelSync.open) { setShowOverlayPanel(false); setShowUrlInput(false); }
     if (!sizePanelSync.open && sizePanelSync.pulse) {
       setSizeButtonPulseKey((k) => k + 1);
     }
@@ -614,7 +617,7 @@ export default function Lane({
 
   return (
     <div
-      className={`flex flex-col rounded-2xl overflow-hidden shrink-0 glass-card ${isStacked ? "w-full" : "flex-1 min-w-0"}`}
+      className={`relative flex flex-col rounded-2xl overflow-hidden shrink-0 glass-card ${isStacked ? "w-full" : "flex-1 min-w-0"}`}
       style={{
         borderColor: laneDropOver ? "rgb(255, 220, 30)" : dragging ? "var(--accent)" : "var(--border)",
         minHeight: isStacked ? "320px" : undefined,
@@ -641,200 +644,205 @@ export default function Lane({
         }
       }}
     >
-      {/* Viewport toolbar — HTML and URL */}
-      {(lane.asset?.type === "html" || lane.asset?.type === "url") && showViewportPanel && (
+      {/* Viewport toolbar — HTML and URL (floating popover) */}
+      {(lane.asset?.type === "html" || lane.asset?.type === "url") && showViewportPanel && !showToolMenu && (
         <div
-          className="flex items-center gap-1 px-2 shrink-0 overflow-x-auto"
-          style={{
-            borderBottom: "1px solid var(--border)",
-            background: "var(--surface-2)",
-            height: 30,
-            minHeight: 30,
-          }}
+          className="lane-popover absolute left-2 right-2 z-40 flex flex-col gap-2.5 p-3 rounded-xl glass-panel"
+          style={{ top: 52, border: "1px solid var(--border)" }}
         >
-          {VIEWPORT_PRESETS.map((preset) => {
-            const isActive = !customActive && viewportW === preset.w && viewportH === preset.h;
-            return (
-              <button
-                key={preset.label}
-                onClick={() => { setViewportW(preset.w); setViewportH(preset.h); setCustomActive(false); }}
-                className="shrink-0 rounded transition-colors"
-                style={{
-                  fontSize: 11,
-                  padding: "1px 7px",
-                  background: isActive ? "var(--accent)" : "transparent",
-                  color: isActive ? "#fff" : "var(--text-muted)",
-                }}
-              >
-                {preset.label}
-              </button>
-            );
-          })}
-
-          <select
-            value=""
-            onChange={(e) => {
-              const key = e.target.value;
-              e.target.value = "";
-              if (!key) return;
-              for (const group of PRESET_SIZE_GROUPS) {
-                const size = group.sizes.find((s) => s.key === key);
-                if (size) {
-                  const unit: "px" | "mm" = group.category.includes("(mm)") ? "mm" : "px";
-                  setCustomUnit(unit);
-                  setCustomW(String(size.w));
-                  setCustomH(String(size.h));
-                  setViewportW(Math.round(convertSize(size.w, unit, "px")));
-                  setViewportH(Math.round(convertSize(size.h, unit, "px")));
-                  setCustomActive(true);
-                  break;
-                }
-              }
-            }}
-            className="shrink-0 rounded transition-colors"
-            title="Pick an ad / social / print preset size"
-            style={{
-              fontSize: 11,
-              padding: "1px 4px",
-              background: "transparent",
-              color: "var(--text-muted)",
-              border: `1px solid var(--border)`,
-              outline: "none",
-              maxWidth: 120,
-            }}
-          >
-            <option value="">Preset sizes…</option>
-            {PRESET_SIZE_GROUPS.map((group) => (
-              <optgroup key={group.category} label={group.category}>
-                {group.sizes.map((s) => (
-                  <option key={s.key} value={s.key}>
-                    {s.label} ({s.w}×{s.h})
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-
-          <div style={{ width: 1, height: 14, background: "var(--border)", margin: "0 3px", flexShrink: 0 }} />
-
-          <input
-            type="number"
-            value={customW}
-            min={customUnit === "mm" ? 10 : 100}
-            max={customUnit === "mm" ? 3000 : 3840}
-            title={`Custom width (${customUnit})`}
-            onChange={(e) => {
-              setCustomW(e.target.value);
-              const w = parseFloat(e.target.value);
-              const h = parseFloat(customH);
-              if (w > 0 && h > 0) {
-                setViewportW(Math.round(convertSize(w, customUnit, "px")));
-                setViewportH(Math.round(convertSize(h, customUnit, "px")));
-                setCustomActive(true);
-              }
-            }}
-            style={{
-              width: 64, fontSize: 11, textAlign: "center",
-              padding: "1px 4px", borderRadius: 3, outline: "none",
-              background: customActive ? "color-mix(in srgb, var(--accent) 15%, transparent)" : "var(--surface)",
-              border: `1px solid ${customActive ? "var(--accent)" : "var(--border)"}`,
-              color: "var(--text)",
-            }}
-          />
-          <span style={{ fontSize: 11, color: "var(--text-muted)", flexShrink: 0 }}>×</span>
-          <input
-            type="number"
-            value={customH}
-            min={customUnit === "mm" ? 10 : 100}
-            max={customUnit === "mm" ? 3000 : 2160}
-            title={`Custom height (${customUnit})`}
-            onChange={(e) => {
-              setCustomH(e.target.value);
-              const w = parseFloat(customW);
-              const h = parseFloat(e.target.value);
-              if (w > 0 && h > 0) {
-                setViewportW(Math.round(convertSize(w, customUnit, "px")));
-                setViewportH(Math.round(convertSize(h, customUnit, "px")));
-                setCustomActive(true);
-              }
-            }}
-            style={{
-              width: 64, fontSize: 11, textAlign: "center",
-              padding: "1px 4px", borderRadius: 3, outline: "none",
-              background: customActive ? "color-mix(in srgb, var(--accent) 15%, transparent)" : "var(--surface)",
-              border: `1px solid ${customActive ? "var(--accent)" : "var(--border)"}`,
-              color: "var(--text)",
-            }}
-          />
-
-          <div
-            className="flex items-center shrink-0 rounded overflow-hidden"
-            style={{ border: "1px solid var(--border)", marginLeft: 2 }}
-            title="Switch the unit for the custom width/height fields"
-          >
-            {(["px", "mm"] as const).map((unit) => (
-              <button
-                key={unit}
-                onClick={() => {
-                  if (unit === customUnit) return;
-                  const w = parseFloat(customW);
-                  const h = parseFloat(customH);
-                  if (w > 0) setCustomW(String(Math.round(convertSize(w, customUnit, unit) * 100) / 100));
-                  if (h > 0) setCustomH(String(Math.round(convertSize(h, customUnit, unit) * 100) / 100));
-                  setCustomUnit(unit);
-                }}
-                className="shrink-0 transition-colors"
-                style={{
-                  fontSize: 10,
-                  padding: "1px 5px",
-                  background: customUnit === unit ? "var(--accent)" : "transparent",
-                  color: customUnit === unit ? "#fff" : "var(--text-muted)",
-                }}
-              >
-                {unit}
-              </button>
-            ))}
+          {/* Header */}
+          <div className="flex items-center justify-between">
+            <span style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--text-muted)" }}>
+              Screen size
+            </span>
+            <button
+              onClick={() => {
+                if (onSetSizePanelAll) onSetSizePanelAll(false, true);
+                else setShowViewportPanel(false);
+              }}
+              className="lane-tool-btn"
+              style={{ width: 22, height: 22, color: "var(--text-muted)" }}
+              title="Close the size panel on every panel"
+              aria-label="Close size panel"
+            >
+              <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M5 5l10 10M15 5 5 15" />
+              </svg>
+            </button>
           </div>
 
-          <div style={{ width: 1, height: 14, background: "var(--border)", margin: "0 3px", flexShrink: 0 }} />
+          {/* Preset chips */}
+          <div className="flex flex-wrap items-center gap-1">
+            {VIEWPORT_PRESETS.map((preset) => {
+              const isActive = !customActive && viewportW === preset.w && viewportH === preset.h;
+              return (
+                <button
+                  key={preset.label}
+                  onClick={() => { setViewportW(preset.w); setViewportH(preset.h); setCustomActive(false); }}
+                  className="shrink-0 rounded-full transition-colors"
+                  style={{
+                    fontSize: 13, fontWeight: 500, padding: "2px 10px",
+                    background: isActive ? "var(--accent)" : "var(--surface)",
+                    color: isActive ? "var(--accent-text)" : "var(--text-muted)",
+                    border: `1px solid ${isActive ? "var(--accent)" : "var(--border)"}`,
+                  }}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
 
-          <button
-            onClick={() => onApplyViewportToAll?.(viewportW, viewportH)}
-            className="shrink-0 rounded transition-colors hover:bg-white/5"
-            style={{
-              fontSize: 11,
-              padding: "1px 7px",
-              color: "var(--accent)",
-              whiteSpace: "nowrap",
-            }}
-            title="Apply this screen size to every panel"
-          >
-            ⇒ Apply to all
-          </button>
+            <select
+              value=""
+              onChange={(e) => {
+                const key = e.target.value;
+                e.target.value = "";
+                if (!key) return;
+                for (const group of PRESET_SIZE_GROUPS) {
+                  const size = group.sizes.find((s) => s.key === key);
+                  if (size) {
+                    const unit: "px" | "mm" = group.category.includes("(mm)") ? "mm" : "px";
+                    setCustomUnit(unit);
+                    setCustomW(String(size.w));
+                    setCustomH(String(size.h));
+                    setViewportW(Math.round(convertSize(size.w, unit, "px")));
+                    setViewportH(Math.round(convertSize(size.h, unit, "px")));
+                    setCustomActive(true);
+                    break;
+                  }
+                }
+              }}
+              className="shrink-0 rounded-full transition-colors"
+              title="Pick an ad / social / print preset size"
+              style={{
+                fontSize: 13,
+                padding: "2px 8px",
+                background: "var(--surface)",
+                color: "var(--text-muted)",
+                border: `1px solid var(--border)`,
+                outline: "none",
+                maxWidth: 130,
+              }}
+            >
+              <option value="">Preset sizes…</option>
+              {PRESET_SIZE_GROUPS.map((group) => (
+                <optgroup key={group.category} label={group.category}>
+                  {group.sizes.map((s) => (
+                    <option key={s.key} value={s.key}>
+                      {s.label} ({s.w}×{s.h})
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </div>
 
-          <button
-            onClick={() => {
-              if (onSetSizePanelAll) onSetSizePanelAll(false, true);
-              else setShowViewportPanel(false);
-            }}
-            className="shrink-0 rounded transition-colors hover:bg-white/5"
-            style={{
-              fontSize: 11,
-              padding: "1px 7px",
-              color: "var(--text-muted)",
-              whiteSpace: "nowrap",
-            }}
-            title="Close the size panel on every panel"
-          >
-            ✕ Close Sizes
-          </button>
+          {/* Custom size row */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span style={{ fontSize: 13, color: "var(--text-muted)", flexShrink: 0 }}>Custom</span>
+            <input
+              type="number"
+              value={customW}
+              min={customUnit === "mm" ? 10 : 100}
+              max={customUnit === "mm" ? 3000 : 3840}
+              title={`Custom width (${customUnit})`}
+              onChange={(e) => {
+                setCustomW(e.target.value);
+                const w = parseFloat(e.target.value);
+                const h = parseFloat(customH);
+                if (w > 0 && h > 0) {
+                  setViewportW(Math.round(convertSize(w, customUnit, "px")));
+                  setViewportH(Math.round(convertSize(h, customUnit, "px")));
+                  setCustomActive(true);
+                }
+              }}
+              style={{
+                width: 60, fontSize: 13, textAlign: "center",
+                padding: "3px 4px", borderRadius: 6, outline: "none",
+                background: customActive ? "color-mix(in srgb, var(--accent) 15%, transparent)" : "var(--surface)",
+                border: `1px solid ${customActive ? "var(--accent)" : "var(--border)"}`,
+                color: "var(--text)",
+              }}
+            />
+            <span style={{ fontSize: 13, color: "var(--text-muted)", flexShrink: 0 }}>×</span>
+            <input
+              type="number"
+              value={customH}
+              min={customUnit === "mm" ? 10 : 100}
+              max={customUnit === "mm" ? 3000 : 2160}
+              title={`Custom height (${customUnit})`}
+              onChange={(e) => {
+                setCustomH(e.target.value);
+                const w = parseFloat(customW);
+                const h = parseFloat(e.target.value);
+                if (w > 0 && h > 0) {
+                  setViewportW(Math.round(convertSize(w, customUnit, "px")));
+                  setViewportH(Math.round(convertSize(h, customUnit, "px")));
+                  setCustomActive(true);
+                }
+              }}
+              style={{
+                width: 60, fontSize: 13, textAlign: "center",
+                padding: "3px 4px", borderRadius: 6, outline: "none",
+                background: customActive ? "color-mix(in srgb, var(--accent) 15%, transparent)" : "var(--surface)",
+                border: `1px solid ${customActive ? "var(--accent)" : "var(--border)"}`,
+                color: "var(--text)",
+              }}
+            />
+
+            <div
+              className="flex items-center shrink-0 rounded-full overflow-hidden"
+              style={{ border: "1px solid var(--border)" }}
+              title="Switch the unit for the custom width/height fields"
+            >
+              {(["px", "mm"] as const).map((unit) => (
+                <button
+                  key={unit}
+                  onClick={() => {
+                    if (unit === customUnit) return;
+                    const w = parseFloat(customW);
+                    const h = parseFloat(customH);
+                    if (w > 0) setCustomW(String(Math.round(convertSize(w, customUnit, unit) * 100) / 100));
+                    if (h > 0) setCustomH(String(Math.round(convertSize(h, customUnit, unit) * 100) / 100));
+                    setCustomUnit(unit);
+                  }}
+                  className="shrink-0 transition-colors"
+                  style={{
+                    fontSize: 11, fontWeight: 600,
+                    padding: "3px 8px",
+                    background: customUnit === unit ? "var(--accent)" : "transparent",
+                    color: customUnit === unit ? "var(--accent-text)" : "var(--text-muted)",
+                  }}
+                >
+                  {unit}
+                </button>
+              ))}
+            </div>
+
+            <div style={{ flex: 1, minWidth: 8 }} />
+
+            <button
+              onClick={() => onApplyViewportToAll?.(viewportW, viewportH)}
+              className="shrink-0 rounded-full transition-transform hover:scale-[1.03]"
+              style={{
+                fontSize: 13, fontWeight: 600,
+                padding: "3px 12px",
+                background: "var(--accent)",
+                color: "var(--accent-text)",
+                whiteSpace: "nowrap",
+              }}
+              title="Apply this screen size to every panel"
+            >
+              Apply to all
+            </button>
+          </div>
         </div>
       )}
 
       {/* Lane header */}
       <div
-        className="flex items-center justify-between px-3.5 py-2.5 shrink-0"
-        style={{ borderBottom: "1px solid var(--border)", background: "var(--surface-2)" }}
+        className="relative z-20 flex items-center justify-between px-3.5 shrink-0"
+        style={{ borderBottom: "1px solid var(--border)", background: "var(--surface-2)", height: 48, minHeight: 48 }}
       >
         <div className="flex items-center gap-2 min-w-0">
           {lane.asset && (
@@ -926,111 +934,176 @@ export default function Lane({
           )}
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
-          {lane.asset && (
+        <div className="relative flex items-center shrink-0">
+          <button
+            key={sizeButtonPulseKey}
+            onClick={() => setShowToolMenu((v) => !v)}
+            className="flex items-center gap-1.5 shrink-0 rounded-full px-3 h-8 transition-colors hover:bg-white/5"
+            style={{
+              color: showToolMenu ? "var(--text)" : "var(--text)",
+              border: `1px solid ${showToolMenu ? "var(--accent)" : "var(--border)"}`,
+              animation: sizeButtonPulseKey > 0 ? "vc-size-pulse 0.5s ease-in-out 5" : undefined,
+            }}
+            title="Lane tools"
+            aria-label="Lane tools"
+            aria-haspopup="menu"
+            aria-expanded={showToolMenu}
+          >
+            <svg viewBox="0 0 20 20" width="18" height="18" fill="currentColor">
+              <circle cx="10" cy="4" r="1.7" />
+              <circle cx="10" cy="10" r="1.7" />
+              <circle cx="10" cy="16" r="1.7" />
+            </svg>
+            <span style={{ fontSize: 14, fontWeight: 600 }}>Tools</span>
+          </button>
+
+          {showToolMenu && (
             <>
-              {lane.asset.type === "url" ? (
-                <button
-                  onClick={() => { setUrlDraft(lane.asset!.url); setShowUrlInput(true); }}
-                  className="text-xs px-2 py-1 rounded-full transition-colors hover:bg-white/5"
-                  style={{ color: "var(--text-muted)" }}
-                  title="Edit URL"
-                >
-                  ✎ URL
-                </button>
-              ) : (
-                <button
-                  onClick={() => inputRef.current?.click()}
-                  className="text-xs px-2 py-1 rounded-full transition-colors hover:bg-white/5"
-                  style={{ color: "var(--text-muted)" }}
-                  title="Replace file"
-                >
-                  ↑ Replace
-                </button>
-              )}
-              <button
-                onClick={() => setRefreshKey((k) => k + 1)}
-                className="flex items-center gap-1 text-xs px-2 py-1 rounded-full transition-colors hover:bg-white/5"
-                style={{ color: "var(--text-muted)" }}
-                title="Reload"
+              <div className="fixed inset-0 z-40" onClick={() => setShowToolMenu(false)} />
+              <div
+                role="menu"
+                className="absolute right-0 top-full mt-1 z-50 w-56 rounded-2xl p-1.5 flex flex-col glass-panel"
+                style={{ border: "1px solid var(--border)" }}
               >
-                <svg viewBox="0 0 20 20" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M4 10a6 6 0 0 1 10.2-4.2M16 10a6 6 0 0 1-10.2 4.2" />
-                  <path d="M14 2.5V6h-3.5M6 17.5V14h3.5" />
-                </svg>
-                Reload
-              </button>
-              <button
-                onClick={() => setShowOverlayPanel((v) => !v)}
-                className="flex items-center gap-1 text-xs px-2 py-1 rounded-full transition-colors hover:bg-white/5"
-                style={{ color: showOverlayPanel || overlayItems.length > 0 ? "var(--accent)" : "var(--text-muted)" }}
-                title={showOverlayPanel ? "Hide overlay panel" : "Overlay a reference image or PDF on top of this lane to check pixel alignment"}
-              >
-                <svg viewBox="0 0 20 20" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="3" y="3" width="11" height="11" rx="1.5" />
-                  <rect x="6.5" y="6.5" width="11" height="11" rx="1.5" />
-                </svg>
-                Overlay
-              </button>
-              {(lane.asset.type === "html" || lane.asset.type === "url") && (
-                <button
-                  key={sizeButtonPulseKey}
-                  onClick={() => {
-                    const next = !showViewportPanel;
-                    if (onSetSizePanelAll) onSetSizePanelAll(next);
-                    else setShowViewportPanel(next);
-                  }}
-                  className="text-xs px-2 py-1 rounded-full transition-colors hover:bg-white/5"
-                  style={{
-                    color: showViewportPanel ? "var(--accent)" : "var(--text-muted)",
-                    animation: sizeButtonPulseKey > 0 ? "vc-size-pulse 0.5s ease-in-out 5" : undefined,
-                  }}
-                  title={showViewportPanel ? "Hide custom size (all panels)" : "Custom size (all panels)"}
-                >
-                  ⛶ Size
-                </button>
-              )}
-              <button
-                onClick={onClear}
-                className="text-xs px-2 py-1 rounded-full transition-colors hover:bg-white/5"
-                style={{ color: "var(--text-muted)" }}
-                title="Clear"
-              >
-                ✕ Clear
-              </button>
+                {lane.asset && (
+                  <>
+                    {lane.asset.type === "url" ? (
+                      <button
+                        role="menuitem"
+                        onClick={() => { setShowToolMenu(false); setShowOverlayPanel(false); setShowViewportPanel(false); setUrlDraft(lane.asset!.url); setShowUrlInput(true); }}
+                        className="lane-menu-item"
+                      >
+                        <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M12.5 3.5 16.5 7.5 7 17H3v-4z" />
+                          <path d="M11 5l4 4" />
+                        </svg>
+                        Edit URL
+                      </button>
+                    ) : (
+                      <button
+                        role="menuitem"
+                        onClick={() => { setShowToolMenu(false); inputRef.current?.click(); }}
+                        className="lane-menu-item"
+                      >
+                        <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M10 14V4" />
+                          <path d="M6 8l4-4 4 4" />
+                          <path d="M4 16h12" />
+                        </svg>
+                        Replace file
+                      </button>
+                    )}
+                    <button
+                      role="menuitem"
+                      onClick={() => { setShowToolMenu(false); setRefreshKey((k) => k + 1); }}
+                      className="lane-menu-item"
+                    >
+                      <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M4 10a6 6 0 0 1 10.2-4.2M16 10a6 6 0 0 1-10.2 4.2" />
+                        <path d="M14 2.5V6h-3.5M6 17.5V14h3.5" />
+                      </svg>
+                      Reload
+                    </button>
+                    <button
+                      role="menuitem"
+                      onClick={() => {
+                        setShowToolMenu(false);
+                        setShowOverlayPanel((v) => {
+                          if (!v) { setShowUrlInput(false); setShowViewportPanel(false); }
+                          return !v;
+                        });
+                      }}
+                      className="lane-menu-item"
+                      style={{ color: showOverlayPanel || overlayItems.length > 0 ? "var(--accent)" : undefined }}
+                      title="Overlay a reference image or PDF on top of this lane to check pixel alignment"
+                    >
+                      <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="3" y="3" width="11" height="11" rx="1.5" />
+                        <rect x="6.5" y="6.5" width="11" height="11" rx="1.5" />
+                      </svg>
+                      Overlay{overlayItems.length > 0 ? ` (${overlayItems.length})` : ""}
+                    </button>
+                    {(lane.asset.type === "html" || lane.asset.type === "url") && (
+                      <button
+                        role="menuitem"
+                        onClick={() => {
+                          setShowToolMenu(false);
+                          const next = !showViewportPanel;
+                          if (next) { setShowOverlayPanel(false); setShowUrlInput(false); }
+                          if (onSetSizePanelAll) onSetSizePanelAll(next);
+                          else setShowViewportPanel(next);
+                        }}
+                        className="lane-menu-item"
+                        style={{ color: showViewportPanel ? "var(--accent)" : undefined }}
+                      >
+                        <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M7.5 4H4v3.5" />
+                          <path d="M16 7.5V4h-3.5" />
+                          <path d="M12.5 16H16v-3.5" />
+                          <path d="M4 12.5V16h3.5" />
+                        </svg>
+                        Custom size
+                      </button>
+                    )}
+                    <button
+                      role="menuitem"
+                      onClick={() => { setShowToolMenu(false); onClear(); }}
+                      className="lane-menu-item"
+                    >
+                      <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M5 5l10 10M15 5 5 15" />
+                      </svg>
+                      Clear
+                    </button>
+                  </>
+                )}
+                {(canMoveLeft || canMoveRight) && (
+                  <>
+                    {(lane.asset || canMoveLeft || canMoveRight) && <div className="lane-menu-sep" />}
+                    <button
+                      role="menuitem"
+                      onClick={() => { setShowToolMenu(false); onMoveLeft?.(); }}
+                      disabled={!canMoveLeft}
+                      className="lane-menu-item disabled:opacity-30"
+                    >
+                      <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M12 5l-5 5 5 5" />
+                      </svg>
+                      Move left
+                    </button>
+                    <button
+                      role="menuitem"
+                      onClick={() => { setShowToolMenu(false); onMoveRight?.(); }}
+                      disabled={!canMoveRight}
+                      className="lane-menu-item disabled:opacity-30"
+                    >
+                      <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M8 5l5 5-5 5" />
+                      </svg>
+                      Move right
+                    </button>
+                  </>
+                )}
+                {canRemove && (
+                  <>
+                    <div className="lane-menu-sep" />
+                    <button
+                      role="menuitem"
+                      onClick={() => { setShowToolMenu(false); onRemove(); }}
+                      className="lane-menu-item"
+                      style={{ color: "#e5877a" }}
+                    >
+                      <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M4 6h12" />
+                        <path d="M8 6V4h4v2" />
+                        <path d="M6.5 6l.7 10h5.6l.7-10" />
+                      </svg>
+                      Remove lane
+                    </button>
+                  </>
+                )}
+              </div>
             </>
-          )}
-          {(canMoveLeft || canMoveRight) && (
-            <>
-              <button
-                onClick={onMoveLeft}
-                disabled={!canMoveLeft}
-                className="text-xs px-2 py-1 flex items-center gap-1 rounded-full transition-colors disabled:opacity-20 hover:bg-white/5"
-                style={{ color: "var(--text-muted)" }}
-                title="Move lane left"
-              >
-                ← Left
-              </button>
-              <button
-                onClick={onMoveRight}
-                disabled={!canMoveRight}
-                className="text-xs px-2 py-1 flex items-center gap-1 rounded-full transition-colors disabled:opacity-20 hover:bg-white/5"
-                style={{ color: "var(--text-muted)" }}
-                title="Move lane right"
-              >
-                Right →
-              </button>
-            </>
-          )}
-          {canRemove && (
-            <button
-              onClick={onRemove}
-              className="text-xs px-2 py-1 flex items-center gap-1 rounded-full transition-colors hover:bg-white/5"
-              style={{ color: "#e5877a" }}
-              title="Remove lane"
-            >
-              ⊖ Remove
-            </button>
           )}
         </div>
       </div>
@@ -1050,19 +1123,19 @@ export default function Lane({
             onClick={() => goToMainPdfPage(mainPdfPageNum - 1)}
             disabled={mainPdfPageNum <= 1 || mainPdfRendering}
             className="shrink-0 rounded transition-colors hover:bg-white/5 disabled:opacity-30"
-            style={{ fontSize: 11, padding: "1px 6px", color: "var(--text-muted)" }}
+            style={{ fontSize: 13, padding: "1px 6px", color: "var(--text-muted)" }}
             title="Previous page"
           >
             ‹
           </button>
-          <span style={{ fontSize: 11, color: "var(--text-muted)", flexShrink: 0, whiteSpace: "nowrap" }}>
+          <span style={{ fontSize: 13, color: "var(--text-muted)", flexShrink: 0, whiteSpace: "nowrap" }}>
             {mainPdfRendering ? "…" : `Page ${mainPdfPageNum} / ${mainPdfPageCount}`}
           </span>
           <button
             onClick={() => goToMainPdfPage(mainPdfPageNum + 1)}
             disabled={mainPdfPageNum >= mainPdfPageCount || mainPdfRendering}
             className="shrink-0 rounded transition-colors hover:bg-white/5 disabled:opacity-30"
-            style={{ fontSize: 11, padding: "1px 6px", color: "var(--text-muted)" }}
+            style={{ fontSize: 13, padding: "1px 6px", color: "var(--text-muted)" }}
             title="Next page"
           >
             ›
@@ -1070,23 +1143,41 @@ export default function Lane({
         </div>
       )}
 
-      {/* Overlay toolbar */}
-      {showOverlayPanel && (
-        <>
-          {/* Thumbnail strip — the overlay image library */}
-          <div
-            className="flex items-center gap-1.5 px-2 py-1.5 shrink-0 overflow-x-auto"
-            style={{ borderBottom: "1px solid var(--border)", background: "var(--surface-2)" }}
-          >
+      {/* Overlay toolbar (floating popover) */}
+      {showOverlayPanel && !showToolMenu && (
+        <div
+          className="lane-popover absolute left-2 right-2 z-40 flex flex-col gap-2.5 p-3 rounded-xl glass-panel overflow-y-auto scrollbar-thin"
+          style={{ top: 52, maxHeight: "calc(100% - 64px)", border: "1px solid var(--border)" }}
+        >
+          {/* Header */}
+          <div className="flex items-center justify-between">
+            <span style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--text-muted)" }}>
+              Overlay reference
+            </span>
+            <button
+              onClick={() => setShowOverlayPanel(false)}
+              className="lane-tool-btn"
+              style={{ width: 22, height: 22, color: "var(--text-muted)" }}
+              title="Close overlay panel"
+              aria-label="Close overlay panel"
+            >
+              <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M5 5l10 10M15 5 5 15" />
+              </svg>
+            </button>
+          </div>
+
+          {/* Thumbnail tiles — the overlay image library */}
+          <div className="flex flex-wrap items-center gap-1.5">
             {overlayItems.map((item) => (
               <button
                 key={item.id}
                 onClick={() => setActiveOverlayId(item.id)}
-                className="relative shrink-0 rounded overflow-hidden group"
+                className="relative shrink-0 rounded-lg overflow-hidden group"
                 title={item.name}
                 style={{
-                  width: 30,
-                  height: 30,
+                  width: 36,
+                  height: 36,
                   border: `2px solid ${activeOverlayId === item.id ? "var(--accent)" : "var(--border)"}`,
                   background: "var(--surface)",
                 }}
@@ -1102,7 +1193,7 @@ export default function Lane({
                   tabIndex={-1}
                   onClick={(e) => { e.stopPropagation(); removeOverlayItem(item.id); }}
                   className="absolute top-0 right-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
-                  style={{ width: 13, height: 13, fontSize: 9, lineHeight: 1, background: "rgba(0,0,0,0.65)", color: "#fff" }}
+                  style={{ width: 15, height: 15, fontSize: 9, lineHeight: 1, background: "rgba(0,0,0,0.65)", color: "#fff" }}
                   title="Remove this image"
                 >
                   ✕
@@ -1111,221 +1202,176 @@ export default function Lane({
             ))}
             <button
               onClick={() => overlayInputRef.current?.click()}
-              className="shrink-0 rounded flex items-center justify-center transition-colors hover:bg-white/5"
-              style={{ width: 30, height: 30, border: "1px dashed var(--border)", color: "var(--text-muted)", fontSize: 15 }}
+              className="shrink-0 rounded-lg flex items-center justify-center transition-colors hover:bg-white/5"
+              style={{ width: 36, height: 36, border: "1px dashed var(--border-strong, var(--border))", color: "var(--text-muted)", fontSize: 18 }}
               title="Add overlay image(s) or PDF"
             >
               {overlayLoading ? "…" : "+"}
             </button>
             {overlayItems.length === 0 && (
-              <span style={{ fontSize: 11, color: "var(--text-muted)" }}>
-                Add a reference image or PDF to overlay on this lane
+              <span className="flex-1" style={{ fontSize: 13, lineHeight: 1.35, color: "var(--text-muted)", minWidth: 120 }}>
+                Add a reference image or PDF to check pixel alignment against this lane.
               </span>
             )}
           </div>
 
           {/* Controls for the active overlay image */}
           {activeOverlay && (
-            <div
-              className="flex items-center gap-2 px-2 shrink-0 overflow-x-auto"
-              style={{
-                borderBottom: "1px solid var(--border)",
-                background: "var(--surface-2)",
-                height: 30,
-                minHeight: 30,
-              }}
-            >
-              <span
-                className="shrink-0 truncate"
-                style={{ fontSize: 11, color: "var(--text-muted)", maxWidth: 90 }}
-                title={activeOverlay.name}
-              >
-                {activeOverlay.name}
-              </span>
+            <div className="flex flex-col gap-2 pt-2.5" style={{ borderTop: "1px solid var(--border)" }}>
+              {/* Name + PDF page nav */}
+              <div className="flex items-center gap-2">
+                <span className="truncate" style={{ fontSize: 13, fontWeight: 500, color: "var(--text)", maxWidth: 160 }} title={activeOverlay.name}>
+                  {activeOverlay.name}
+                </span>
+                {activeOverlay.isPdf && (
+                  <div className="flex items-center gap-1 ml-auto">
+                    <button
+                      onClick={() => goToOverlayPdfPage(activeOverlay.pdfPageNum - 1)}
+                      disabled={activeOverlay.pdfPageNum <= 1 || overlayLoading}
+                      className="lane-tool-btn disabled:opacity-30"
+                      style={{ width: 22, height: 22, color: "var(--text-muted)", fontSize: 13 }}
+                      title="Previous page"
+                    >
+                      ‹
+                    </button>
+                    <span style={{ fontSize: 13, color: "var(--text-muted)", whiteSpace: "nowrap" }}>
+                      {overlayLoading ? "…" : `${activeOverlay.pdfPageNum} / ${activeOverlay.pdfPageCount}`}
+                    </span>
+                    <button
+                      onClick={() => goToOverlayPdfPage(activeOverlay.pdfPageNum + 1)}
+                      disabled={activeOverlay.pdfPageNum >= activeOverlay.pdfPageCount || overlayLoading}
+                      className="lane-tool-btn disabled:opacity-30"
+                      style={{ width: 22, height: 22, color: "var(--text-muted)", fontSize: 13 }}
+                      title="Next page"
+                    >
+                      ›
+                    </button>
+                  </div>
+                )}
+              </div>
 
-              {activeOverlay.isPdf && (
-                <>
-                  <div style={{ width: 1, height: 14, background: "var(--border)", flexShrink: 0 }} />
+              {/* Opacity + Size */}
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                <span style={{ fontSize: 13, color: "var(--text-muted)", flexShrink: 0 }}>Opacity</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={overlayOpacity}
+                  onChange={(e) => setOverlayOpacity(Number(e.target.value))}
+                  className="overlay-slider"
+                  style={{ accentColor: "var(--accent)", flex: "1 1 90px", minWidth: 80 }}
+                  title="Overlay opacity"
+                />
+                <div className="flex items-center" style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 6 }}>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={opacityDraft ?? String(overlayOpacity)}
+                    onFocus={(e) => { setOpacityDraft(String(overlayOpacity)); e.target.select(); }}
+                    onChange={(e) => { const v = e.target.value; if (/^\d*\.?\d*$/.test(v)) setOpacityDraft(v); }}
+                    onBlur={() => {
+                      const n = Number(opacityDraft);
+                      if (opacityDraft !== null && opacityDraft !== "" && !Number.isNaN(n)) {
+                        setOverlayOpacity(Math.min(100, Math.max(0, n)));
+                      }
+                      setOpacityDraft(null);
+                    }}
+                    onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+                    className="text-right outline-none bg-transparent"
+                    style={{ width: 40, fontSize: 13, padding: "3px 2px 3px 6px", color: "var(--text)" }}
+                  />
+                  <span style={{ fontSize: 13, color: "var(--text-muted)", padding: "0 6px 0 1px" }}>%</span>
+                </div>
+
+                <span style={{ fontSize: 13, color: "var(--text-muted)", flexShrink: 0, marginLeft: 4 }}>Size</span>
+                <div className="flex items-center" style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 6 }}>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={sizeDraft ?? String(Math.round(activeOverlay.scale * 1000) / 10)}
+                    onFocus={(e) => { setSizeDraft(String(Math.round(activeOverlay.scale * 1000) / 10)); e.target.select(); }}
+                    onChange={(e) => { const v = e.target.value; if (/^\d*\.?\d*$/.test(v)) setSizeDraft(v); }}
+                    onBlur={() => {
+                      const n = Number(sizeDraft);
+                      if (sizeDraft !== null && sizeDraft !== "" && !Number.isNaN(n)) {
+                        const clamped = Math.min(OVERLAY_MAX_SCALE * 100, Math.max(OVERLAY_MIN_SCALE * 100, n));
+                        updateOverlayItem(activeOverlay.id, { scale: clamped / 100 });
+                      }
+                      setSizeDraft(null);
+                    }}
+                    onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+                    className="text-right outline-none bg-transparent"
+                    style={{ width: 48, fontSize: 13, padding: "3px 2px 3px 6px", color: "var(--text)" }}
+                    title="Resize the overlay image — supports decimals, e.g. 10.5"
+                  />
+                  <span style={{ fontSize: 13, color: "var(--text-muted)", padding: "0 6px 0 1px" }}>%</span>
+                </div>
+                <button
+                  onClick={resetActiveOverlayScale}
+                  disabled={activeOverlay.scale === 1}
+                  className="lane-tool-btn disabled:opacity-30"
+                  style={{ width: 22, height: 22, color: "var(--text-muted)", fontSize: 13 }}
+                  title="Reset size to 100%"
+                >
+                  ↺
+                </button>
+              </div>
+
+              {/* Blend toggles */}
+              <div className="flex flex-wrap items-center gap-1">
+                {([
+                  { label: "Invert", on: overlayInvert, toggle: () => setOverlayInvert((v) => !v), tip: "Invert the overlay's colours — useful when comparing a light design against a dark render, or vice versa" },
+                  { label: "Difference", on: overlayDifference, toggle: () => setOverlayDifference((v) => !v), tip: "Difference blend — mismatched pixels light up, perfectly aligned areas turn black" },
+                  { label: "Stretch", on: overlayStretch, toggle: () => setOverlayStretch((v) => !v), tip: "Stretch the overlay to fill the frame, ignoring its native aspect ratio" },
+                ] as const).map((t) => (
                   <button
-                    onClick={() => goToOverlayPdfPage(activeOverlay.pdfPageNum - 1)}
-                    disabled={activeOverlay.pdfPageNum <= 1 || overlayLoading}
-                    className="shrink-0 rounded transition-colors hover:bg-white/5 disabled:opacity-30"
-                    style={{ fontSize: 11, padding: "1px 6px", color: "var(--text-muted)" }}
-                    title="Previous page"
+                    key={t.label}
+                    onClick={t.toggle}
+                    className="shrink-0 rounded-full transition-colors"
+                    style={{
+                      fontSize: 13, fontWeight: 500, padding: "2px 10px", whiteSpace: "nowrap",
+                      background: t.on ? "var(--accent)" : "var(--surface)",
+                      color: t.on ? "var(--accent-text)" : "var(--text-muted)",
+                      border: `1px solid ${t.on ? "var(--accent)" : "var(--border)"}`,
+                    }}
+                    title={t.tip}
                   >
-                    ‹
+                    {t.label}
                   </button>
-                  <span style={{ fontSize: 11, color: "var(--text-muted)", flexShrink: 0, whiteSpace: "nowrap" }}>
-                    {overlayLoading ? "…" : `Page ${activeOverlay.pdfPageNum} / ${activeOverlay.pdfPageCount}`}
-                  </span>
-                  <button
-                    onClick={() => goToOverlayPdfPage(activeOverlay.pdfPageNum + 1)}
-                    disabled={activeOverlay.pdfPageNum >= activeOverlay.pdfPageCount || overlayLoading}
-                    className="shrink-0 rounded transition-colors hover:bg-white/5 disabled:opacity-30"
-                    style={{ fontSize: 11, padding: "1px 6px", color: "var(--text-muted)" }}
-                    title="Next page"
-                  >
-                    ›
-                  </button>
-                </>
-              )}
+                ))}
 
-              <div style={{ width: 1, height: 14, background: "var(--border)", flexShrink: 0 }} />
+                <div style={{ flex: 1, minWidth: 8 }} />
 
-              <span style={{ fontSize: 11, color: "var(--text-muted)", flexShrink: 0 }}>Opacity</span>
-              <input
-                type="text"
-                inputMode="decimal"
-                value={opacityDraft ?? String(overlayOpacity)}
-                onFocus={(e) => {
-                  setOpacityDraft(String(overlayOpacity));
-                  e.target.select();
-                }}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  if (/^\d*\.?\d*$/.test(v)) setOpacityDraft(v);
-                }}
-                onBlur={() => {
-                  const n = Number(opacityDraft);
-                  if (opacityDraft !== null && opacityDraft !== "" && !Number.isNaN(n)) {
-                    setOverlayOpacity(Math.min(100, Math.max(0, n)));
-                  }
-                  setOpacityDraft(null);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") e.currentTarget.blur();
-                }}
-                className="shrink-0 text-right rounded outline-none"
-                style={{
-                  width: 44,
-                  fontSize: 11,
-                  padding: "1px 4px",
-                  background: "var(--surface)",
-                  border: "1px solid var(--border)",
-                  color: "var(--text)",
-                }}
-              />
-              <span style={{ fontSize: 11, color: "var(--text-muted)", flexShrink: 0 }}>%</span>
-
-              <div style={{ width: 1, height: 14, background: "var(--border)", flexShrink: 0 }} />
-
-              <span style={{ fontSize: 11, color: "var(--text-muted)", flexShrink: 0 }}>Size</span>
-              <input
-                type="text"
-                inputMode="decimal"
-                value={sizeDraft ?? String(Math.round(activeOverlay.scale * 1000) / 10)}
-                onFocus={(e) => {
-                  setSizeDraft(String(Math.round(activeOverlay.scale * 1000) / 10));
-                  e.target.select();
-                }}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  if (/^\d*\.?\d*$/.test(v)) setSizeDraft(v);
-                }}
-                onBlur={() => {
-                  const n = Number(sizeDraft);
-                  if (sizeDraft !== null && sizeDraft !== "" && !Number.isNaN(n)) {
-                    const clamped = Math.min(OVERLAY_MAX_SCALE * 100, Math.max(OVERLAY_MIN_SCALE * 100, n));
-                    updateOverlayItem(activeOverlay.id, { scale: clamped / 100 });
-                  }
-                  setSizeDraft(null);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") e.currentTarget.blur();
-                }}
-                className="shrink-0 text-right rounded outline-none"
-                style={{
-                  width: 56,
-                  fontSize: 11,
-                  padding: "1px 4px",
-                  background: "var(--surface)",
-                  border: "1px solid var(--border)",
-                  color: "var(--text)",
-                }}
-                title="Resize the overlay image — supports decimals, e.g. 10.5"
-              />
-              <span style={{ fontSize: 11, color: "var(--text-muted)", flexShrink: 0 }}>%</span>
-              <button
-                onClick={resetActiveOverlayScale}
-                disabled={activeOverlay.scale === 1}
-                className="shrink-0 rounded transition-colors hover:bg-white/5 disabled:opacity-30"
-                style={{ fontSize: 11, padding: "1px 6px", color: "var(--text-muted)", whiteSpace: "nowrap" }}
-                title="Reset size to 100%"
-              >
-                ↺
-              </button>
-
-              <div style={{ width: 1, height: 14, background: "var(--border)", flexShrink: 0 }} />
-
-              <button
-                onClick={() => setOverlayInvert((v) => !v)}
-                className="shrink-0 rounded transition-colors"
-                style={{
-                  fontSize: 11, padding: "1px 7px", whiteSpace: "nowrap",
-                  background: overlayInvert ? "var(--accent)" : "transparent",
-                  color: overlayInvert ? "#fff" : "var(--text-muted)",
-                }}
-                title="Invert the overlay's colours — useful when comparing a light design against a dark render, or vice versa"
-              >
-                Invert
-              </button>
-
-              <button
-                onClick={() => setOverlayDifference((v) => !v)}
-                className="shrink-0 rounded transition-colors"
-                style={{
-                  fontSize: 11, padding: "1px 7px", whiteSpace: "nowrap",
-                  background: overlayDifference ? "var(--accent)" : "transparent",
-                  color: overlayDifference ? "#fff" : "var(--text-muted)",
-                }}
-                title="Difference blend — mismatched pixels light up, perfectly aligned areas turn black"
-              >
-                Difference
-              </button>
-
-              <button
-                onClick={() => setOverlayStretch((v) => !v)}
-                className="shrink-0 rounded transition-colors"
-                style={{
-                  fontSize: 11, padding: "1px 7px", whiteSpace: "nowrap",
-                  background: overlayStretch ? "var(--accent)" : "transparent",
-                  color: overlayStretch ? "#fff" : "var(--text-muted)",
-                }}
-                title="Stretch the overlay to fill the frame, ignoring its native aspect ratio"
-              >
-                Stretch
-              </button>
-
-              <div style={{ width: 1, height: 14, background: "var(--border)", flexShrink: 0 }} />
-
-              <button
-                onClick={resetActiveOverlayPosition}
-                disabled={activeOverlay.offsetX === 0 && activeOverlay.offsetY === 0}
-                className="shrink-0 rounded transition-colors hover:bg-white/5 disabled:opacity-30"
-                style={{ fontSize: 11, padding: "1px 7px", color: "var(--text-muted)", whiteSpace: "nowrap" }}
-                title="Centre the overlay inside the container — drag it on the canvas to move it again"
-              >
-                ⊙ Center
-              </button>
-
-              <button
-                onClick={() => removeOverlayItem(activeOverlay.id)}
-                className="shrink-0 rounded transition-colors hover:bg-white/5"
-                style={{ fontSize: 11, padding: "1px 7px", color: "#e5877a", whiteSpace: "nowrap" }}
-                title="Remove this overlay image"
-              >
-                ✕ Remove
-              </button>
+                <button
+                  onClick={resetActiveOverlayPosition}
+                  disabled={activeOverlay.offsetX === 0 && activeOverlay.offsetY === 0}
+                  className="shrink-0 rounded-full transition-colors hover:bg-white/5 disabled:opacity-30"
+                  style={{ fontSize: 13, fontWeight: 500, padding: "2px 10px", color: "var(--text-muted)", whiteSpace: "nowrap" }}
+                  title="Centre the overlay inside the container — drag it on the canvas to move it again"
+                >
+                  ⊙ Center
+                </button>
+                <button
+                  onClick={() => removeOverlayItem(activeOverlay.id)}
+                  className="shrink-0 rounded-full transition-colors hover:bg-white/5"
+                  style={{ fontSize: 13, fontWeight: 500, padding: "2px 10px", color: "#e5877a", whiteSpace: "nowrap" }}
+                  title="Remove this overlay image"
+                >
+                  Remove
+                </button>
+              </div>
             </div>
           )}
-        </>
+        </div>
       )}
 
-      {/* URL input bar */}
-      {showUrlInput && (
+      {/* URL input bar (floating popover) */}
+      {showUrlInput && !showToolMenu && (
         <div
-          className="flex items-center gap-2 px-3 py-2 shrink-0"
-          style={{ borderBottom: "1px solid var(--border)", background: "var(--surface-2)" }}
+          className="lane-popover absolute left-2 right-2 z-40 flex items-center gap-2 p-2.5 rounded-xl glass-panel"
+          style={{ top: 52, border: "1px solid var(--border)" }}
         >
           <input
             autoFocus
@@ -1337,7 +1383,7 @@ export default function Lane({
               if (e.key === "Escape") { setShowUrlInput(false); setUrlDraft(""); }
             }}
             placeholder="https://..."
-            className="flex-1 text-xs px-2 py-1 rounded outline-none"
+            className="flex-1 text-sm px-3 py-1.5 rounded-lg outline-none"
             style={{
               background: "var(--surface)",
               border: "1px solid var(--accent)",
@@ -1347,7 +1393,7 @@ export default function Lane({
           />
           <button
             onClick={submitUrl}
-            className="text-xs px-2 py-1 rounded shrink-0"
+            className="text-sm font-medium px-3.5 py-1.5 rounded-lg shrink-0"
             style={{ background: "var(--accent)", color: "var(--accent-text)" }}
           >
             Load
@@ -1355,7 +1401,7 @@ export default function Lane({
           {onApplyUrlToAll && (
             <button
               onClick={submitUrlToAll}
-              className="text-xs px-2 py-1 rounded shrink-0 whitespace-nowrap"
+              className="text-sm font-medium px-3.5 py-1.5 rounded-lg shrink-0 whitespace-nowrap"
               style={{ background: "transparent", border: "1px solid var(--accent)", color: "var(--accent)" }}
               title="Load this URL into every lane"
             >
@@ -1364,10 +1410,14 @@ export default function Lane({
           )}
           <button
             onClick={() => { setShowUrlInput(false); setUrlDraft(""); }}
-            className="text-xs px-1 shrink-0"
-            style={{ color: "var(--text-muted)" }}
+            className="lane-tool-btn shrink-0"
+            style={{ width: 28, height: 28, color: "var(--text-muted)" }}
+            title="Close"
+            aria-label="Close URL input"
           >
-            ✕
+            <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M5 5l10 10M15 5 5 15" />
+            </svg>
           </button>
         </div>
       )}
@@ -1461,49 +1511,60 @@ export default function Lane({
             </div>
           ) : (
             <div
-              className="absolute inset-0 flex flex-col items-center justify-center gap-3 cursor-pointer select-none"
-              style={{ color: dragging ? "var(--accent)" : "var(--text-muted)" }}
+              className="absolute inset-0 flex flex-col items-center justify-center gap-4 cursor-pointer select-none px-4"
+              style={{ color: dragging ? "var(--accent)" : "var(--text)" }}
               onClick={() => inputRef.current?.click()}
               onDrop={handleDrop}
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
             >
               <div
-                className="w-14 h-14 rounded-full flex items-center justify-center text-2xl transition-colors"
+                className="w-16 h-16 rounded-full flex items-center justify-center text-3xl transition-colors"
                 style={{
-                  border: `2px dashed ${dragging ? "var(--accent)" : "var(--border)"}`,
+                  border: `2px dashed ${dragging ? "var(--accent)" : "var(--text-muted)"}`,
                   background: dragging ? "var(--accent)11" : "var(--surface-2)",
+                  color: dragging ? "var(--accent)" : "var(--text)",
                 }}
               >
                 {dragging ? "↓" : "+"}
               </div>
-              <div className="text-center">
-                <p className="text-sm font-medium">Drop file or folder here</p>
-                <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>
-                  or{" "}
-                  <span
-                    className="underline cursor-pointer"
+              <div className="text-center flex flex-col items-center gap-3">
+                <p className="text-lg font-semibold" style={{ color: "var(--text)" }}>Drop file or folder here</p>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
                     onClick={(e) => { e.stopPropagation(); inputRef.current?.click(); }}
+                    className="drop-action-btn"
+                    title="Browse for a file"
                   >
-                    browse file
-                  </span>
-                  {" / "}
-                  <span
-                    className="underline cursor-pointer"
+                    <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M10 13V4" /><path d="M6 8l4-4 4 4" /><path d="M4 16h12" />
+                    </svg>
+                    Browse file
+                  </button>
+                  <button
                     onClick={(e) => { e.stopPropagation(); folderInputRef.current?.click(); }}
+                    className="drop-action-btn"
+                    title="Open a folder"
                   >
-                    open folder
-                  </span>
-                  {" / "}
-                  <span
-                    className="underline cursor-pointer"
+                    <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h3l1.5 2h6A1.5 1.5 0 0 1 16.5 8.5V14A1.5 1.5 0 0 1 15 15.5H4.5A1.5 1.5 0 0 1 3 14z" />
+                    </svg>
+                    Open folder
+                  </button>
+                  <button
                     onClick={(e) => { e.stopPropagation(); setShowUrlInput(true); }}
+                    className="drop-action-btn"
+                    title="Paste a URL"
                   >
-                    paste URL
-                  </span>
-                </p>
+                    <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M8 12a3 3 0 0 0 4.2 0l2.3-2.3a3 3 0 0 0-4.2-4.2L9 6.8" />
+                      <path d="M12 8a3 3 0 0 0-4.2 0L5.5 10.3a3 3 0 0 0 4.2 4.2L11 13.2" />
+                    </svg>
+                    Paste URL
+                  </button>
+                </div>
               </div>
-              <div className="text-xs text-center" style={{ color: "var(--border)" }}>
+              <div className="text-xs text-center leading-relaxed" style={{ color: "var(--text-muted)" }}>
                 JPG · PNG · GIF · WEBP · SVG<br />MP4 · WEBM · PDF · HTML · Folder
               </div>
             </div>
@@ -1575,7 +1636,7 @@ export default function Lane({
                 position: "absolute", top: 4, right: 4,
                 background: "rgba(0,0,0,0.7)",
                 color: "rgba(255, 220, 30, 1)",
-                fontSize: 10, padding: "2px 5px", borderRadius: 3,
+                fontSize: 11, padding: "2px 5px", borderRadius: 3,
                 fontFamily: "monospace", lineHeight: 1.5, whiteSpace: "nowrap",
               }}
             >
@@ -1657,7 +1718,7 @@ export default function Lane({
                           border: "1.5px solid rgba(255,255,255,0.3)",
                           cursor: "pointer",
                           display: "flex", alignItems: "center", justifyContent: "center",
-                          fontSize: 10, color: "#fff", fontWeight: "bold", lineHeight: 1,
+                          fontSize: 11, color: "#fff", fontWeight: "bold", lineHeight: 1,
                         }}
                       >
                         ×
@@ -1750,7 +1811,7 @@ export default function Lane({
           {lane.asset.type === "html" && htmlDimensions ? (
             <span
               className="shrink-0 font-mono tabular-nums"
-              style={{ fontSize: 10, color: "var(--text-muted)", opacity: 0.7 }}
+              style={{ fontSize: 11, color: "var(--text-muted)", opacity: 0.7 }}
             >
               {htmlDimensions.w} × {htmlDimensions.h} px
             </span>
